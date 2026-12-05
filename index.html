@@ -52,7 +52,7 @@
 <!-- Stage 2 (2026-12-05): preconnect to the API host FIRST, then early.js
      (self-hosted, no inline script, so no CSP change) starts draft_view from
      the URL fragment before Telegram's SDK below has finished loading. -->
-<script src="early.js?v=20261205b"></script>
+<script src="early.js?v=20261205c"></script>
 <!-- Telegram WebApp SDK from CDN. Cached across Mini Apps the user opens. -->
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <!-- Pre-establish TCP+TLS to facebook.com so the openLink redirect lands
@@ -352,6 +352,6 @@
 <!-- ?v bumped on each app.js change so a fresh index.html fetch pulls the
      new JS (defeats a stale cached bare `app.js`). Telegram's WebView still
      caches index.html itself — "Clear Cache" forces the page too. -->
-<script src="app.js?v=20261205b" defer></script>
+<script src="app.js?v=20261205c" defer></script>
 </body>
 </html>

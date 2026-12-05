@@ -143,13 +143,14 @@
 
   // ── draft_view loader (stage 2) ────────────────────────────────────
   // 8 s limit + ONE automatic retry (MiniLoad, early.js); the early request
-  // started before Telegram's SDK loaded is reused. A WhatsApp edit-and-send
-  // key (`_waedit`) gets the limit but no automatic retry. The skeleton
-  // (body.loading) ends when the answer, or the final failure, arrives.
+  // started before Telegram's SDK loaded is reused. draft_view is a read plus
+  // an idempotent claim, so it may be retried (every mode, the WhatsApp edit
+  // too); SUBMITS are never retried. The skeleton (body.loading) ends when
+  // the answer, or the final failure, arrives.
   const OFFLINE_TEXT = 'אין כרגע חיבור. אפשר לנסות שוב מאוחר יותר.';  // W14
   function endLoading() { document.body.classList.remove('loading'); }
   function loadDraft() {
-    return window.MiniLoad.draftView(apiUrl, authBody(), { noRetry: mode === 'waedit' })
+    return window.MiniLoad.draftView(apiUrl, authBody())
       .then(function (x) { endLoading(); return x; },
             function (e) { endLoading(); throw e; });
   }
@@ -163,7 +164,13 @@
   // ── Dispatch by mode ───────────────────────────────────────────────
   if (mode === 'reason') { initReasonMode(); }
   else if (mode === 'edit') { initEditMode(); }
-  else { initSendMode(); }
+  else if (mode === 'send' || mode === 'browser') { initSendMode(); }
+  else {
+    // An unknown start-param mode (e.g. a retired `_waedit`) must never fall
+    // through to send mode.
+    console.warn('unknown mode:', mode);
+    showError('הקישור הזה אינו תקף עוד.\nחזרו להתראה ופתחו אותה מחדש.');
+  }
 
 
   // ═══════════════════════════════════════════════════════════════════

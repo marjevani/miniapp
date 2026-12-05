@@ -37,13 +37,15 @@ const hash = '#tgWebAppData=' + encodeURIComponent('user=1&start_param=byd-israe
   t = load(hash, hang, 50);
   await assert.rejects(t.L.draftView('https://api.test', { id: 42, tenant: 'byd-israel', _auth: t.calls[0]._auth }));
   assert.strictEqual(t.calls.length, 2);
-  // 5. noRetry: rejects after the early fetch only
-  t = load(hash, hang, 50);
-  await assert.rejects(t.L.draftView('https://api.test', { id: 42, tenant: 'byd-israel', _auth: t.calls[0]._auth }, { noRetry: true }));
-  assert.strictEqual(t.calls.length, 1);
-  // 6. fragment initData refused -> asks again with the SDK's initData
-  t = load(hash, (n) => ok(n === 1 ? { ok: false, reason: 'invalid_init_data' } : { ok: true }));
+  // 5. fragment initData differs from the SDK's: early is not reused, ONE fresh
+  //    request with the SDK's initData (no re-post of the same body)
+  t = load(hash, () => ok({ ok: true }));
   r = await t.L.draftView('https://api.test', { id: 42, tenant: 'byd-israel', _auth: 'sdk-string' });
-  assert.strictEqual(r.body.ok, true); assert.strictEqual(t.calls[1]._auth, 'sdk-string');
+  assert.strictEqual(r.body.ok, true);
+  assert.strictEqual(t.calls.length, 2); assert.strictEqual(t.calls[1]._auth, 'sdk-string');
+  // 6. an invalid_init_data answer is returned as is (no hidden second POST)
+  t = load('', () => ok({ ok: false, reason: 'invalid_init_data' }));
+  r = await t.L.draftView('https://api.test', { id: 1, tenant: 'a', _auth: 'z' });
+  assert.strictEqual(r.body.reason, 'invalid_init_data'); assert.strictEqual(t.calls.length, 1);
   console.log('early.js: all checks passed');
 })().catch((e) => { console.error(e); process.exit(1); });

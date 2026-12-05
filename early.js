@@ -2,7 +2,7 @@
 // once. It reads initData from the URL fragment (tgWebAppData, the same
 // string the SDK exposes as tg.initData; the server verifies it exactly as
 // before) and exposes MiniLoad.draftView() to app.js: an 8 s limit and one
-// automatic retry (none when opts.noRetry). No inline script, so the CSP
+// automatic retry (a read plus an idempotent claim; submits are never retried). No inline script, so the CSP
 // stays free of 'unsafe-inline'.
 (function () {
   'use strict';
@@ -36,11 +36,10 @@
     return m ? { tenant: m[1], id: parseInt(m[2], 10), mode: m[3] || 'send' } : null;
   };
 
-  // Resolve a draft_view with the limit and (unless noRetry) one retry.
-  // `body` is app.js's authBody(). The early request is used when it asked
-  // for the same draft with the same auth.
-  L.draftView = function (apiUrl, body, opts) {
-    var noRetry = !!(opts && opts.noRetry);
+  // Resolve a draft_view with the limit and one retry. `body` is app.js's
+  // authBody(). The early request is used when it asked for the same draft
+  // with the same auth; otherwise a fresh request is made with `body`.
+  L.draftView = function (apiUrl, body) {
     var first;
     var e = L.early;
     if (e && e.id === body.id && e.tenant === body.tenant && e._auth === body._auth) {
@@ -48,14 +47,7 @@
     } else {
       first = post(apiUrl, body);
     }
-    return first.then(function (x) {
-      // The fragment's copy of initData was refused: ask again with the SDK's.
-      if (e && x && x.body && x.body.reason === 'invalid_init_data' && e._auth !== body._auth) {
-        return post(apiUrl, body);
-      }
-      return x;
-    }).catch(function (err) {
-      if (noRetry) throw err;
+    return first.catch(function () {
       return post(apiUrl, body);  // the ONE automatic retry
     });
   };
