@@ -148,7 +148,13 @@
   // too); SUBMITS are never retried. The skeleton (body.loading) ends when
   // the answer, or the final failure, arrives.
   const OFFLINE_TEXT = 'אין כרגע חיבור. אפשר לנסות שוב מאוחר יותר.';  // W14
-  function endLoading() { document.body.classList.remove('loading'); }
+  // Telegram Web A shows the page only after it hears web_app_ready; on a fast
+  // (cached) load the first ready() can land before Web A listens, leaving the
+  // page invisible (found in the Simulator, 2026-12-06). ready() is idempotent,
+  // so say it again once the draft is in and at window load.
+  function sayReady() { try { tg.ready(); } catch (e) {} }
+  window.addEventListener('load', sayReady);
+  function endLoading() { document.body.classList.remove('loading'); sayReady(); }
   function loadDraft() {
     return window.MiniLoad.draftView(apiUrl, authBody())
       .then(function (x) { endLoading(); return x; },
