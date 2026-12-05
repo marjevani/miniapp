@@ -150,6 +150,28 @@
   // ═══════════════════════════════════════════════════════════════════
   // MANUAL-SEND MODE (Phase 6) — preserved verbatim from the O2 design.
   // ═══════════════════════════════════════════════════════════════════
+  // F8 (2026-12-05): a refusal is shown as a plain sentence, never as a code.
+  // The code still goes to the console for debugging.
+  function reasonText(code) {
+    console.warn('refused:', code);
+    switch (code) {
+      case 'no_such_approval': case 'not_found': case 'no_such_promo':
+        return 'ההתראה הזו כבר לא זמינה.';
+      case 'already_handled': case 'already_decided':
+        return 'ההתראה כבר טופלה.';
+      case 'locked_by_other': case 'edit_in_progress':
+        return 'מישהו אחר מטפל בהתראה כרגע.';
+      case 'invalid_init_data':
+        return 'פג תוקף החלון. סגרו ופתחו שוב מהכפתור בטלגרם.';
+      case 'user_not_authorized':
+        return 'הגישה פתוחה לחברי הקבוצה בלבד.';
+      case 'too_long': return 'הטקסט ארוך מדי.';
+      case 'empty': case 'invalid_text': return 'הטקסט ריק.';
+      case 'cap': return 'הגעתם למכסת השליחה היומית.';
+      default: return 'משהו השתבש אצלנו. סגרו ופתחו שוב את ההתראה.';
+    }
+  }
+
   function initSendMode() {
     document.getElementById('send-form').hidden = false;
     document.getElementById('reason-form').hidden = true;
@@ -219,6 +241,8 @@
       setClosingGuard(changed);
       if (changed) saveLocal(); else clearLocal();
     }
+
+
     function lockSheet(message) {
       isHandled = true;
       ta.readOnly = true;
@@ -361,7 +385,7 @@
     .then(function (x) {
       const status = x.status, body = x.body;
       if (status !== 200 || !body.ok) {
-        ta.value = 'טעינת הטיוטה נכשלה — ' + ((body && body.reason) || 'unknown_error');
+        ta.value = reasonText((body && body.reason) || 'unknown_error');
         btn.style.display = 'none';
         return;
       }
@@ -403,7 +427,7 @@
     })
     .catch(function (e) {
       console.warn('draft_view fetch failed:', e);
-      ta.value = 'שגיאת רשת בטעינת הטיוטה';
+      ta.value = 'אין כרגע חיבור. סגרו ופתחו שוב את ההתראה בעוד רגע.';
       btn.style.display = 'none';
     });
 
@@ -474,32 +498,57 @@
           ? '🔒 מפעיל אחר כבר מטפל בטיוטה — אל תדביקו בפייסבוק'
           : reason === 'already_decided'
             ? '⚠ הטיוטה כבר טופלה — אל תדביקו בפייסבוק'
-            : '⚠ השליחה לא נרשמה במערכת (' + reason + '). סגרו ופתחו שוב את הטיוטה מטלגרם.';
+            : '⚠ השליחה לא נרשמה: ' + reasonText(reason);
         lockSheet(msg);
       }
       // The edited text rides along only when the operator changed the draft.
       const extra = changed ? { edited_text: ta.value.trim() } : undefined;
-      try {
+      // F9 (2026-12-05): the record is retried until the server confirms it.
+      // Before, a network failure or no reply within 2.5 s closed the sheet as
+      // if it worked, and the card stayed yellow, so a colleague could answer
+      // the same post. The server treats a repeat as done (already_processed),
+      // so retrying is safe. Retries stop inside the signed-session window.
+      var attempt = 0, DELAYS = [0, 2000, 4000, 8000];
+      function showRecording(text) { hint.hidden = false; hint.className = 'hint'; hint.textContent = text; }
+      function giveUp() {
+        if (settled) return;
+        settled = true;
+        stopHeartbeat();
+        if (editable) { saveLocal(); }
+        lockSheet('⚠ התגובה הועתקה, אבל השליחה לא נרשמה. ההתראה נשארת ממתינה בטלגרם. אפשר לפתוח אותה שוב ולסמן.');
+      }
+      function record() {
+        if (settled) return;
+        if (Date.now() - openedAt > SESSION_MS) { giveUp(); return; }
+        var ctrl = (typeof AbortController === 'function') ? new AbortController() : null;
+        var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 8000);
         fetch(apiUrl + '/api/manual_send', {
           method: 'POST',
           headers: { 'Content-Type': 'text/plain' },
           body: JSON.stringify(authBody(extra)),
           keepalive: true,
+          signal: ctrl ? ctrl.signal : undefined,
         })
         .then(function (r) {
           return r.json().then(function (b) { return { status: r.status, body: b || {} }; },
                                function () { return { status: r.status, body: {} }; });
         })
         .then(function (x) {
+          clearTimeout(timer);
           if (x.status === 200 && (x.body.ok || x.body.already_processed)) onSettle();
+          else if (x.status >= 500) retry();
           else onRefused(x.body.reason || ('http_' + x.status));
         })
-        .catch(function (e) { console.warn('manual_send POST failed:', e); onSettle(); });
-      } catch (e) {
-        console.warn('manual_send fetch threw:', e);
-        onSettle();
+        .catch(function (e) { clearTimeout(timer); console.warn('manual_send POST failed:', e); retry(); });
       }
-      setTimeout(onSettle, 2500);  // fallback close — never hang on a slow VPN
+      function retry() {
+        if (settled) return;
+        attempt += 1;
+        if (attempt >= DELAYS.length) { giveUp(); return; }
+        if (copied) showRecording('⏳ התגובה הועתקה. רושמים את השליחה…');
+        setTimeout(record, DELAYS[attempt]);
+      }
+      try { record(); } catch (e) { console.warn('manual_send fetch threw:', e); retry(); }
     });
   }
 
@@ -605,7 +654,7 @@
       const body = x.body || {};
       if (x.status !== 200 || !body.ok) {
         submitBtn.disabled = true;
-        submitBtn.textContent = 'טעינה נכשלה — ' + (body.reason || 'error');
+        submitBtn.textContent = reasonText(body.reason || 'error');
         return;
       }
       // Multi-operator lock (v18, 2026-07-03): another operator owns this
@@ -669,7 +718,7 @@
           submitBtn.style.background = '#28a745';
           setTimeout(function () { tg.close(); }, 250);
         } else {
-          submitBtn.textContent = '⚠ שמירה נכשלה — ' + (body.reason || x.status);
+          submitBtn.textContent = '⚠ ' + reasonText(body.reason || ('http_' + x.status));
           submitBtn.style.background = '#dc3545';
           submitBtn.disabled = false;
         }
@@ -758,7 +807,7 @@
       const body = x.body || {};
       if (x.status !== 200 || !body.ok) {
         submitBtn.disabled = true;
-        submitBtn.textContent = 'טעינה נכשלה — ' + (body.reason || 'error');
+        submitBtn.textContent = reasonText(body.reason || 'error');
         return;
       }
       textEl.value = body.edited_text || body.draft || '';
@@ -808,7 +857,7 @@
           submitBtn.style.background = '#28a745';
           setTimeout(function () { tg.close(); }, 250);
         } else {
-          submitBtn.textContent = '⚠ נכשל — ' + (body.reason || x.status);
+          submitBtn.textContent = '⚠ ' + reasonText(body.reason || ('http_' + x.status));
           submitBtn.style.background = '#dc3545';
           submitBtn.disabled = false;
         }
