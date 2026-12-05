@@ -22,8 +22,9 @@ keyboard `web_app` button — opening it directly in a browser shows an
   cloudflared tunnel exposing the bot's HTTP route on the operator's
   Mac. Auth is Telegram's WebApp `initData` (HMAC-SHA-256 with the bot
   token), verified server-side.
-- **CSP** (in `<head>`) locks `script-src` to `https://telegram.org` +
-  inline (no remote scripts allowed); `connect-src` is whitelisted to
+- **CSP** (in `<head>`) locks `script-src` to `'self'` + `https://telegram.org`
+  (no inline script, no `unsafe-inline`; `early.js` is self-hosted and starts
+  `draft_view` before Telegram's script loads); `connect-src` is whitelisted to
   the tunnel hostname only.
 - **No persistent state.** Page has no service worker, no localStorage,
   no IndexedDB. Each open is fresh.
