@@ -156,7 +156,7 @@
   // W04: the colleague's first name when the backend sent one (textContent
   // / .value only, never innerHTML).
   function holderText(body, fallback) {
-    var n = body && typeof body.holder_first_name === 'string' ? body.holder_first_name.trim().slice(0, 30) : '';
+    var n = body && typeof body.locked_by_name === 'string' ? body.locked_by_name.trim().slice(0, 30) : '';
     return n ? 'ההתראה פתוחה עכשיו אצל ' + n + '. אפשר לנסות שוב בעוד כדקה.' : fallback;
   }
 
@@ -184,6 +184,7 @@
         return 'פג תוקף החלון. סגרו ופתחו שוב מהכפתור בטלגרם.';
       case 'user_not_authorized':
         return 'הגישה פתוחה לחברי הקבוצה. הצטרפתם עכשיו? נסו שוב בעוד דקה.';  // W03
+      case 'membership_unavailable': return 'אפשר לנסות שוב מאוחר יותר.';  // W14
       case 'too_long': return 'הטקסט ארוך מדי.';
       case 'empty': case 'invalid_text': return 'הטקסט ריק.';
       case 'cap': return 'הגעתם למכסת השליחה היומית.';
