@@ -141,6 +141,25 @@
     return b;
   }
 
+  // ── draft_view loader (stage 2) ────────────────────────────────────
+  // 8 s limit + ONE automatic retry (MiniLoad, early.js); the early request
+  // started before Telegram's SDK loaded is reused. A WhatsApp edit-and-send
+  // key (`_waedit`) gets the limit but no automatic retry. The skeleton
+  // (body.loading) ends when the answer, or the final failure, arrives.
+  const OFFLINE_TEXT = 'אין כרגע חיבור. אפשר לנסות שוב מאוחר יותר.';  // W14
+  function endLoading() { document.body.classList.remove('loading'); }
+  function loadDraft() {
+    return window.MiniLoad.draftView(apiUrl, authBody(), { noRetry: mode === 'waedit' })
+      .then(function (x) { endLoading(); return x; },
+            function (e) { endLoading(); throw e; });
+  }
+  // W04: the colleague's first name when the backend sent one (textContent
+  // / .value only, never innerHTML).
+  function holderText(body, fallback) {
+    var n = body && typeof body.holder_first_name === 'string' ? body.holder_first_name.trim().slice(0, 30) : '';
+    return n ? 'ההתראה פתוחה עכשיו אצל ' + n + '. אפשר לנסות שוב בעוד כדקה.' : fallback;
+  }
+
   // ── Dispatch by mode ───────────────────────────────────────────────
   if (mode === 'reason') { initReasonMode(); }
   else if (mode === 'edit') { initEditMode(); }
@@ -164,7 +183,7 @@
       case 'invalid_init_data':
         return 'פג תוקף החלון. סגרו ופתחו שוב מהכפתור בטלגרם.';
       case 'user_not_authorized':
-        return 'הגישה פתוחה לחברי הקבוצה בלבד.';
+        return 'הגישה פתוחה לחברי הקבוצה. הצטרפתם עכשיו? נסו שוב בעוד דקה.';  // W03
       case 'too_long': return 'הטקסט ארוך מדי.';
       case 'empty': case 'invalid_text': return 'הטקסט ריק.';
       case 'cap': return 'הגעתם למכסת השליחה היומית.';
@@ -376,16 +395,11 @@
       return false;
     };
 
-    fetch(apiUrl + '/api/draft_view', {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain' },
-      body: JSON.stringify(authBody()),
-    })
-    .then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); })
+    loadDraft()
     .then(function (x) {
       const status = x.status, body = x.body;
       if (status !== 200 || !body.ok) {
-        ta.value = reasonText((body && body.reason) || 'unknown_error');
+        ta.value = (body && body.reason === 'locked_by_other') ? holderText(body, reasonText('locked_by_other')) : reasonText((body && body.reason) || 'unknown_error');
         btn.style.display = 'none';
         return;
       }
@@ -395,7 +409,7 @@
       // draft first and owns it. Don't reveal a copyable draft or a send
       // button — that's how a duplicate FB comment would happen.
       if (body.locked_by_other) {
-        ta.value = '🔒 הטיוטה מטופלת כרגע על ידי מפעיל אחר';
+        ta.value = holderText(body, '🔒 הטיוטה מטופלת כרגע על ידי מפעיל אחר');
         isHandled = true;
         btn.style.display = 'none';
         return;
@@ -427,7 +441,7 @@
     })
     .catch(function (e) {
       console.warn('draft_view fetch failed:', e);
-      ta.value = 'אין כרגע חיבור. סגרו ופתחו שוב את ההתראה בעוד רגע.';
+      ta.value = OFFLINE_TEXT;
       btn.style.display = 'none';
     });
 
@@ -644,17 +658,12 @@
     renderRadios();
 
     // Load current draft + pre-select existing category / free text.
-    fetch(apiUrl + '/api/draft_view', {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain' },
-      body: JSON.stringify(authBody()),
-    })
-    .then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); })
+    loadDraft()
     .then(function (x) {
       const body = x.body || {};
       if (x.status !== 200 || !body.ok) {
         submitBtn.disabled = true;
-        submitBtn.textContent = reasonText(body.reason || 'error');
+        submitBtn.textContent = holderText(body.reason === 'locked_by_other' ? body : null, reasonText(body.reason || 'error'));
         return;
       }
       // Multi-operator lock (v18, 2026-07-03): another operator owns this
@@ -663,7 +672,7 @@
       // (The backend also refuses the commit server-side.)
       if (body.locked_by_other) {
         submitBtn.disabled = true;
-        submitBtn.textContent = '🔒 מטופל על ידי מפעיל אחר';
+        submitBtn.textContent = holderText(body, '🔒 מטופל על ידי מפעיל אחר');
         return;
       }
       // Phase 10 (2026-07-01): the reason form now serves TWO states —
@@ -698,7 +707,7 @@
     .catch(function (e) {
       console.warn('draft_view (reason) failed:', e);
       submitBtn.disabled = true;
-      submitBtn.textContent = 'שגיאת רשת';
+      submitBtn.textContent = 'שגיאת רשת. אפשר לנסות שוב מאוחר יותר.';
     });
 
     submitBtn.addEventListener('click', function () {
@@ -797,27 +806,22 @@
     focusEnd();
 
     // Load + pre-fill the current draft (prior edit if any, else original).
-    fetch(apiUrl + '/api/draft_view', {
-      method: 'POST',
-      headers: { 'Content-Type': 'text/plain' },
-      body: JSON.stringify(authBody()),
-    })
-    .then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); })
+    loadDraft()
     .then(function (x) {
       const body = x.body || {};
       if (x.status !== 200 || !body.ok) {
         submitBtn.disabled = true;
-        submitBtn.textContent = reasonText(body.reason || 'error');
+        submitBtn.textContent = holderText(body.reason === 'locked_by_other' ? body : null, reasonText(body.reason || 'error'));
         return;
       }
       textEl.value = body.edited_text || body.draft || '';
       // Multi-operator lock (v18, 2026-07-03): another operator owns this
       // draft — don't let this one edit it in parallel.
       if (body.locked_by_other) {
-        textEl.value = '🔒 הטיוטה מטופלת כרגע על ידי מפעיל אחר';
+        textEl.value = holderText(body, '🔒 הטיוטה מטופלת כרגע על ידי מפעיל אחר');
         textEl.disabled = true;
         submitBtn.disabled = true;
-        submitBtn.textContent = '🔒 מטופל על ידי מפעיל אחר';
+        submitBtn.textContent = holderText(body, '🔒 מטופל על ידי מפעיל אחר');
         return;
       }
       if (body.already_handled) {
@@ -835,7 +839,7 @@
     .catch(function (e) {
       console.warn('draft_view (edit) failed:', e);
       submitBtn.disabled = true;
-      submitBtn.textContent = 'שגיאת רשת';
+      submitBtn.textContent = 'שגיאת רשת. אפשר לנסות שוב מאוחר יותר.';
     });
 
     submitBtn.addEventListener('click', function () {
