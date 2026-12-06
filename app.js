@@ -271,6 +271,8 @@
     let EDITED_LABEL = SEND_LABEL;  // the button keeps its words while editing
     let waSource = false;           // set from draft_view `source: "whatsapp"`
     let waOpenUrl = null;           // where a WhatsApp send goes after the copy
+    let waClose = false;            // after a t.me open the button only closes this page
+    const waIsTme = function () { return !!waOpenUrl && /^https:\/\/t\.me\//.test(waOpenUrl); };
     const WA_COPIED = 'התגובה הועתקה. עכשיו עונים בקבוצת הוואטסאפ.';  // W11
     const browserRow = document.getElementById('browser-row');
     const browserToggle = document.getElementById('browser-toggle');
@@ -574,6 +576,7 @@
     });
 
     btn.addEventListener('click', function () {
+      if (waClose) { tg.close(); return; }   // the `סגירה` key after the group opened
       if (isHandled || btn.disabled) return;
       if (editable && !ta.value.trim()) return;
       // Past the initData window the commit would be refused after the copy:
@@ -625,6 +628,11 @@
       if (copied) {
         // WhatsApp: the group opens AFTER the record (below), not here.
         if (!waSource) tg.openLink(withBrowserChoice(fbUrl, browserOn), { try_instant_view: false });
+        // A non-t.me link opens INSIDE the tap (openLink needs the gesture);
+        // a t.me link opens after the record (below), without closing us.
+        else if (waOpenUrl && !waIsTme()) {
+          try { tg.openLink(waOpenUrl, { try_instant_view: false }); } catch (e) { console.warn('open group failed:', e); }
+        }
         btn.textContent = '⏳ שולח…';
       } else {
         btn.textContent = '⚠ ההעתקה לא הצליחה. אפשר לסמן את הטקסט ולהעתיק ידנית';
@@ -644,21 +652,20 @@
         settled = true;
         stopHeartbeat();
         if (copied && waSource) {
-          // W11: say it, then open the group's `📲 עבור לקבוצה` screen (a
-          // t.me link inside Telegram, any other link in the browser), then close.
+          // W11: say it. A t.me link then opens the group's `📲 עבור לקבוצה`
+          // screen and THIS page stays (closing could cancel the new Mini App;
+          // if it shows again it has a `סגירה` key). Otherwise close as before.
           showRecording(WA_COPIED);
-          setTimeout(function () {
-            try {
-              if (waOpenUrl) {
-                if (/^https:\/\/t\.me\//.test(waOpenUrl) && typeof tg.openTelegramLink === 'function') {
-                  tg.openTelegramLink(waOpenUrl);
-                } else {
-                  tg.openLink(waOpenUrl, { try_instant_view: false });
-                }
-              }
-            } catch (e) { console.warn('open group failed:', e); }
-            setTimeout(function () { tg.close(); }, 100);
-          }, 1200);
+          if (waIsTme() && typeof tg.openTelegramLink === 'function') {
+            setTimeout(function () {
+              try { tg.openTelegramLink(waOpenUrl); } catch (e) { console.warn('open group failed:', e); }
+              waClose = true;
+              btn.disabled = false;
+              btn.textContent = 'סגירה';
+            }, 1200);
+          } else {
+            setTimeout(function () { tg.close(); }, 1200);
+          }
         } else if (copied) {
           if (editable) { clearLocal(); setClosingGuard(false); }
           setTimeout(function () { tg.close(); }, 100);
@@ -1019,6 +1026,7 @@
         return;
       }
       textEl.value = body.edited_text || body.draft || '';
+      editIsWa = body.source === 'whatsapp';
       // Multi-operator lock (v18, 2026-07-03): another operator owns this
       // draft — don't let this one edit it in parallel.
       if (body.locked_by_other) {
@@ -1046,8 +1054,10 @@
       submitBtn.textContent = 'שגיאת רשת. אפשר לנסות שוב מאוחר יותר.';
     });
 
+    let editIsWa = false;
     submitBtn.addEventListener('click', function () {
       if (submitBtn.disabled) return;
+      const idleLabel = submitBtn.textContent;
       const text = (textEl.value || '').trim();
       if (!text) { textEl.focus(); return; }
       submitBtn.disabled = true;
@@ -1061,9 +1071,16 @@
       .then(function (x) {
         const body = x.body || {};
         if (x.status === 200 && body.ok) {
-          submitBtn.textContent = '✓ נשלח';
+          // A WhatsApp reply is only queued here (the backend returns no time).
+          submitBtn.textContent = editIsWa ? '⏳ בדרך לוואטסאפ' : '✓ נשלח';
           submitBtn.style.background = '#28a745';
           setTimeout(function () { tg.close(); }, 250);
+        } else if (body.popup) {
+          // A refusal with its own sentence (the daily limit, the answer window):
+          // show it, keep the edit, leave the key ready again.
+          try { tg.showAlert(body.popup); } catch (e) { console.warn('showAlert failed:', e); }
+          submitBtn.textContent = idleLabel;
+          submitBtn.disabled = false;
         } else {
           submitBtn.textContent = '⚠ ' + reasonText(body.reason || ('http_' + x.status));
           submitBtn.style.background = '#dc3545';
