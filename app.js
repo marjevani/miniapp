@@ -890,8 +890,9 @@
       .then(function (x) {
         const body = x.body || {};
         if (x.status === 200 && body.ok) {
-          submitBtn.textContent = (isDemoNote || body.demo === true) ? DEMO_NOTE_NOTICE
-            : (noteForm ? '✓ נשמר' : '✓ נדחה ונשמר');
+          // demo: the hint above already says nothing is saved; the button only marks the demonstration
+          submitBtn.textContent = (isDemoNote || body.demo === true) ? '🧪 הדגמה'
+            : (noteForm ? '✓ נשמר' : '✓ נסגר ונשמר');
           submitBtn.style.background = '#28a745';
           setTimeout(function () { tg.close(); }, (isDemoNote || body.demo === true) ? 4000 : 250);  // the demonstration sentence needs time to be read
         } else {
