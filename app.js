@@ -366,6 +366,7 @@
       ta.readOnly = true;
       resetBtn.hidden = true;
       btn.style.display = 'none';
+      browserRow.hidden = true;  // no button to tap, no choice to make
       hint.hidden = false;
       hint.className = 'hint warn';
       hint.textContent = message;
@@ -522,16 +523,19 @@
       }
       if (body.editable === true) {
         editable = true;
-        loadedDraft = body.draft || '';
+        loadedDraft = ta.value;  // includes the demonstration prefix: the demo opens unedited
         ta.readOnly = false;
         card.classList.add('editable');
-        hint.hidden = false;
+        // s4: the caption says it can be edited (no masculine hint line).
+        if (!weekly && cardLabel) cardLabel.textContent = 'טיוטת תגובה · אפשר לערוך כאן';
+        hint.hidden = true;
         // An edit left behind by an earlier open (expired window, back out):
         // bring it back.
         const kept = loadLocal();
         if (kept !== null && kept.trim() !== loadedDraft.trim()) {
           ta.value = kept;
-          hint.textContent = 'שוחזר הנוסח שערכת קודם';
+          hint.hidden = false;
+          hint.textContent = 'זו העריכה שלכם מהפעם הקודמת.';
         }
         refreshEditState();
         startHeartbeat();
