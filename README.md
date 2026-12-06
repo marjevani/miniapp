@@ -26,8 +26,10 @@ keyboard `web_app` button — opening it directly in a browser shows an
   (no inline script, no `unsafe-inline`; `early.js` is self-hosted and starts
   `draft_view` before Telegram's script loads); `connect-src` is whitelisted to
   the tunnel hostname only.
-- **No persistent state.** Page has no service worker, no localStorage,
-  no IndexedDB. Each open is fresh.
+- **No server-side state.** No service worker, no IndexedDB. The only things
+  kept on the phone are the person's own choices, under keys starting with
+  `leader_` (Telegram CloudStorage, `localStorage` as the fallback), and an
+  unsent edit (`fbc_edit_*`).
 
 ## Branch protection
 

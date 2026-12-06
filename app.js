@@ -126,7 +126,7 @@
   // the whole sheet down while 📤 stayed put. The ONLY intended difference
   // between the two is server-side: 🌐 gets a permalink that opens in the
   // browser instead of the Facebook app (`_browser_open_url`).
-  if (mode === 'send' || mode === 'browser') {
+  if (mode === 'send' || mode === 'browser' || mode === 'weekly') {
     try {
       if (tg.isVersionAtLeast && tg.isVersionAtLeast('7.7') && tg.disableVerticalSwipes) {
         tg.disableVerticalSwipes();
@@ -167,10 +167,58 @@
     return n ? 'ההתראה פתוחה עכשיו אצל ' + n + '. אפשר לנסות שוב בעוד כדקה.' : fallback;
   }
 
+  // D29: the alert number is the last line of every sheet (it is no longer on
+  // the card). Not for the demonstration (id 0) and not for the weekly post
+  // (a promo id is a timestamp, not an alert number).
+  const PROMO_ID_BASE = 1000000000;
+  function isWeeklyId() { return mode === 'weekly' || parseInt(approvalId, 10) >= PROMO_ID_BASE; }
+  (function showAlertId() {
+    const el = document.getElementById('alert-id');
+    if (!el || approvalId === '0' || isWeeklyId()) return;
+    el.textContent = 'התראה ' + parseInt(approvalId, 10);
+    el.hidden = false;
+  })();
+
+  // ── Per-person choices (D03): Telegram CloudStorage, falling back to
+  // localStorage. Keys are prefixed `leader_`. ───────────────────────────
+  function prefGet(key) {
+    return new Promise(function (resolve) {
+      var done = false;
+      function fin(v) { if (done) return; done = true; resolve(v === undefined ? null : v); }
+      function local() { try { return localStorage.getItem(key); } catch (e) { return null; } }
+      try {
+        if (tg.CloudStorage && tg.isVersionAtLeast && tg.isVersionAtLeast('6.9')) {
+          tg.CloudStorage.getItem(key, function (err, v) { fin(!err && v ? v : local()); });
+          setTimeout(function () { fin(local()); }, 1500);
+          return;
+        }
+      } catch (e) {}
+      fin(local());
+    });
+  }
+  function prefSet(key, value) {
+    try { localStorage.setItem(key, value); } catch (e) {}
+    try {
+      if (tg.CloudStorage && tg.isVersionAtLeast && tg.isVersionAtLeast('6.9')) {
+        tg.CloudStorage.setItem(key, value, function () {});
+      }
+    } catch (e) {}
+  }
+  const NO_UL = '#no_universal_links';
+  function isFbUrl(u) { return /^https:\/\/(www\.|m\.)?facebook\.com\//.test(u || ''); }
+  // The link mark that keeps Facebook in the browser; the backend adds it for
+  // an old `_browser` link, the page adds or removes it for the person's choice.
+  function withBrowserChoice(u, on) {
+    if (!isFbUrl(u)) return u;
+    var hasMark = u.slice(-NO_UL.length) === NO_UL;
+    if (on) return (hasMark || u.indexOf('#') !== -1) ? u : u + NO_UL;
+    return hasMark ? u.slice(0, -NO_UL.length) : u;
+  }
+
   // ── Dispatch by mode ───────────────────────────────────────────────
   if (mode === 'reason') { initReasonMode(); }
   else if (mode === 'edit') { initEditMode(); }
-  else if (mode === 'send' || mode === 'browser') { initSendMode(); }
+  else if (mode === 'send' || mode === 'browser' || mode === 'weekly') { initSendMode(); }
   else {
     // An unknown start-param mode (e.g. a retired `_waedit`) must never fall
     // through to send mode.
@@ -214,8 +262,45 @@
     const btn = document.getElementById('send-btn');
     const hint = document.getElementById('draft-hint');
     const resetBtn = document.getElementById('draft-reset');
-    const SEND_LABEL = btn.textContent;
-    const EDITED_LABEL = '📤 שלח גרסה ערוכה';
+    const weekly = isWeeklyId();
+    // W13: the weekly post opens the group, not a post.
+    const SEND_LABEL = weekly ? 'העתקה ומעבר לקבוצה' : btn.textContent;
+    btn.textContent = SEND_LABEL;
+    const EDITED_LABEL = SEND_LABEL;  // the button keeps its words while editing
+    const browserRow = document.getElementById('browser-row');
+    const browserToggle = document.getElementById('browser-toggle');
+    const cardLabel = card.querySelector('.card-label');
+    const BROWSER_KEY = 'leader_browser';
+    let browserOn = (mode === 'browser');  // an old `_browser` link opens with it on
+    let isDemo = false;
+    const DEMO_MARK = '🧪 (הדגמה)';
+    const DEMO_NOTICE = 'זו הדגמה. הכפתור מעתיק את התגובה, והפוסט לא נפתח.';
+    const demoDone = 'זו הדגמה: התגובה מוכנה להדבקה, והפוסט לא נפתח. בהתראה אמיתית הוא נפתח בפייסבוק, ושם מדביקים ומפרסמים.';
+    const prefP = (mode === 'browser') ? Promise.resolve(null) : prefGet(BROWSER_KEY);
+    if (weekly && cardLabel) cardLabel.textContent = 'הפוסט השבועי';
+    const WEEKLY_NOTICE = 'אחרי ההעתקה הקבוצה נפתחת בפייסבוק. שם יוצרים פוסט חדש, מדביקים ומפרסמים.';
+    const WEEKLY_HANDLED = 'ייתכן שכבר פורסם.';
+
+    // The row under the button (MA-12): shown for an FB link on any client but
+    // Android (the link mark works on iOS; harmless elsewhere), never for the
+    // demonstration. Remembered per person, not for an old `_browser` link.
+    function setupBrowserRow(body) {
+      const plat = String(tg.platform || '');
+      if (isDemo || !isFbUrl(fbUrl) || plat.indexOf('android') === 0) return Promise.resolve();
+      return prefP.then(function (v) {
+        if (mode !== 'browser') {
+          if (v === '1') browserOn = true;
+          else if (v === '0') browserOn = false;
+          else browserOn = (body.browser_button === true);
+        }
+        browserToggle.checked = browserOn;
+        browserRow.hidden = false;
+      });
+    }
+    browserToggle.addEventListener('change', function () {
+      browserOn = browserToggle.checked;
+      if (mode !== 'browser') prefSet(BROWSER_KEY, browserOn ? '1' : '0');
+    });
     let fbUrl = '';
     let isHandled = false;
 
@@ -361,7 +446,8 @@
       // Everything below the box's top edge, in page pixels: the card's
       // bottom padding, the gap, the button, and a margin above the keyboard.
       const below = (card.getBoundingClientRect().bottom - ta.getBoundingClientRect().bottom)
-                    + 4 + btn.offsetHeight + 12;
+                    + 4 + btn.offsetHeight + 12
+                    + (browserRow.hidden ? 0 : browserRow.offsetHeight + 4);
       const top = ta.getBoundingClientRect().top + (window.scrollY || 0);
       ta.style.height = Math.max(MIN_EDIT_PX, Math.floor(pageHeight - top - below)) + 'px';
     }
@@ -417,7 +503,9 @@
         btn.style.display = 'none';
         return;
       }
+      isDemo = body.demo === true || approvalId === '0';
       ta.value = body.draft || '';
+      if (isDemo && ta.value.indexOf(DEMO_MARK) !== 0) ta.value = DEMO_MARK + ' ' + ta.value;  // S03/W19
       fbUrl = body.fb_url || '';
       // Multi-operator lock (v18, 2026-07-03): another operator opened this
       // draft first and owns it. Don't reveal a copyable draft or a send
@@ -429,9 +517,7 @@
         return;
       }
       if (body.already_handled) {
-        ta.value += '\n\n⚠ הטיוטה כבר טופלה (' + (body.decision || '?') + ') — הכפתור לא פעיל';
-        isHandled = true;
-        btn.style.display = 'none';
+        lockSheet(weekly ? WEEKLY_HANDLED : reasonText('already_handled'));  // W13
         return;
       }
       if (body.editable === true) {
@@ -449,9 +535,14 @@
         }
         refreshEditState();
         startHeartbeat();
-        return;
+      } else {
+        btn.disabled = false;
       }
-      btn.disabled = false;
+      // Sentences under the box: the demonstration's (W19) and the weekly
+      // post's (W13) own; the editable hint keeps its line otherwise.
+      if (isDemo) { hint.hidden = false; hint.className = 'hint'; hint.textContent = DEMO_NOTICE; }
+      else if (weekly) { hint.hidden = false; hint.className = 'hint'; hint.textContent = WEEKLY_NOTICE; }
+      return setupBrowserRow(body);
     })
     .catch(function (e) {
       console.warn('draft_view fetch failed:', e);
@@ -489,8 +580,17 @@
       // Open FB NOW, inside the click gesture (Desktop blocks openLink after
       // an await); only when the copy worked — otherwise the operator pastes
       // manually from the textarea.
+      if (copied && isDemo) {
+        // Demonstration: copies, opens nothing, records nothing, never closes.
+        copying = false;
+        btn.disabled = false;
+        btn.textContent = SEND_LABEL;
+        hint.hidden = false; hint.className = 'hint'; hint.textContent = demoDone;
+        if (editable) ta.readOnly = false;
+        return;
+      }
       if (copied) {
-        tg.openLink(fbUrl, { try_instant_view: false });
+        tg.openLink(withBrowserChoice(fbUrl, browserOn), { try_instant_view: false });
         btn.textContent = '⏳ שולח…';
       } else {
         btn.textContent = '⚠ ההעתקה האוטומטית נכשלה — בחר טקסט והדבק ידנית';
@@ -604,6 +704,17 @@
     const radiosEl = document.getElementById('reason-radios');
     const textEl = document.getElementById('reason-text-input');
     const submitBtn = document.getElementById('reason-submit-btn');
+    const radiosCard = document.getElementById('reason-radios-card');
+    const postCard = document.getElementById('note-post-card');
+    const draftCard = document.getElementById('note-draft-card');
+    const noteHint = document.getElementById('reason-hint');
+    const textLabel = document.getElementById('reason-text-label');
+    // D04 / MA-14 / MA-15: on a CLOSED (rejected) alert this is the note form:
+    // the post and the draft read-only, one note box, `שמירה`, no radios. The
+    // stored reason code goes back unchanged. On a still-waiting alert (an OLD
+    // `❌ דחה - שגוי` key) today's category form stays.
+    let noteForm = false;
+    let storedCode = '';
 
     // 2026-06-06 (simple static approach): everything is in normal flow.
     // When the keyboard opens, scroll the page up by the keyboard height
@@ -651,8 +762,8 @@
     // only a FALLBACK for an older cached page / a backend that didn't
     // send options.
     let OPTIONS = [
-      { value: 'wrong_match',     label: '🎯 התאמה לא נכונה' },
-      { value: 'wrong_product',   label: '📦 מוצר לא נכון' },
+      { value: 'wrong_match',     label: '🤔 הבקשה פורשה לא נכון' },
+      { value: 'wrong_product',   label: '📦 המוצר לא מתאים' },
       { value: '',                label: '❓ אחר' },
     ];
     let selected = '';  // default אחר
@@ -697,7 +808,7 @@
       var ALLOWED = ['pending', 'edit_pending', 'edit_review', 'rejected'];
       if (body.decision && ALLOWED.indexOf(body.decision) === -1) {
         submitBtn.disabled = true;
-        submitBtn.textContent = 'הטיוטה כבר טופלה (' + body.decision + ')';
+        submitBtn.textContent = reasonText('already_handled');
         return;
       }
       // Backend-driven category list (one source of truth). Falls back
@@ -707,8 +818,28 @@
           return { value: o.code || '', label: o.label };
         });
       }
-      if (body.reject_reason_code) { selected = body.reject_reason_code; }
-      renderRadios();
+      if (body.decision === 'rejected') {
+        noteForm = true;
+        storedCode = body.reject_reason_code || '';
+        radiosCard.hidden = true;
+        selected = storedCode;
+        function fill(card, id, text) {
+          if (typeof text !== 'string' || !text.trim()) return;
+          document.getElementById(id).value = text;
+          card.hidden = false;
+        }
+        fill(postCard, 'note-post-text', body.post_text);  // needs the backend field post_text
+        fill(draftCard, 'note-draft-text', body.draft);
+        textLabel.textContent = 'מה לא התאים';
+        textEl.placeholder = 'כמה מילים על מה שלא התאים';
+        noteHint.textContent = 'כל הקבוצה רואה את ההערה, והיא מגיעה לצוות Leader.';
+        noteHint.hidden = false;
+        submitBtn.textContent = 'שמירה';
+      } else {
+        radiosCard.hidden = false;
+        if (body.reject_reason_code) { selected = body.reject_reason_code; }
+        renderRadios();
+      }
       if (body.reject_reason_text) { textEl.value = body.reject_reason_text; }
       // Phase 10 (2026-07-01): jump STRAIGHT into the free-text box so the
       // phone keyboard opens and the operator can type immediately (the
@@ -731,13 +862,13 @@
       fetch(apiUrl + '/api/reject_reason', {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify(authBody({ reason_code: selected, reason_text: textEl.value || '' })),
+        body: JSON.stringify(authBody({ reason_code: noteForm ? storedCode : selected, reason_text: textEl.value || '' })),
       })
       .then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); })
       .then(function (x) {
         const body = x.body || {};
         if (x.status === 200 && body.ok) {
-          submitBtn.textContent = '✓ נדחה ונשמר';
+          submitBtn.textContent = noteForm ? '✓ נשמר' : '✓ נדחה ונשמר';
           submitBtn.style.background = '#28a745';
           setTimeout(function () { tg.close(); }, 250);
         } else {

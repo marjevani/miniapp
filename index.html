@@ -226,6 +226,16 @@
     width: 100%; max-width: none; margin: 4px 0 8px;
     min-height: 44px; padding: 8px;
   }
+  /* Stage 3: browser choice row (D03) and the alert number (D29). */
+  .browser-row {
+    display: flex; align-items: center; gap: 10px;
+    margin: 6px 0 0; padding: 8px 4px; font-size: 14px; cursor: pointer;
+  }
+  .browser-row input { margin: 0; width: 18px; height: 18px; flex: none; }
+  .alert-id { font-size: 12px; color: var(--fg-muted); text-align: center; margin: 10px 0 0; }
+  body.editing .alert-id { display: none; }
+  body.editing .browser-row { margin: 0 0 4px; padding: 4px; }
+  textarea.note-ro { min-height: 48px; max-height: 20vh; }
   /* Stage 2: skeleton while draft_view is in flight (no spinner, no blank). */
   @keyframes skel-shimmer { 0% { background-position: 100% 0; } 100% { background-position: -100% 0; } }
   body.loading textarea.draft-text,
@@ -305,7 +315,12 @@
     <div id="draft-hint" class="hint" hidden>לחץ על הטקסט לעריכת התגובה</div>
     <!-- Primary action — in-page <button>, NOT MainButton. See app.js
          for the gesture-activation rationale. -->
-    <button id="send-btn" class="primary-btn" disabled>📤 שלח ידנית</button>
+    <button id="send-btn" class="primary-btn" disabled>העתקה ומעבר לפוסט</button>
+    <!-- Stage 3 (D03, MA-12): the browser choice, remembered per person. -->
+    <label id="browser-row" class="browser-row" hidden>
+      <input type="checkbox" id="browser-toggle">
+      <span>לפתוח בדפדפן במקום באפליקציה</span>
+    </label>
   </div>
 
   <!-- ── REJECT-REASON MODE (Phase 9, 2026-06-06) ── hidden unless the
@@ -317,15 +332,26 @@
        acceptable per operator). NO position:fixed (that caused a black
        screen in the WebView). -->
   <div id="reason-form" hidden>
-    <div class="card">
+    <!-- Stage 3 (D04, MA-14/15): on a CLOSED alert the form shows the post
+         and the draft read-only, one note box and `שמירה`; no radios. -->
+    <div class="card" id="note-post-card" hidden>
+      <div class="card-label">הפוסט</div>
+      <textarea class="draft-text note-ro" id="note-post-text" readonly dir="rtl"></textarea>
+    </div>
+    <div class="card" id="note-draft-card" hidden>
+      <div class="card-label">הטיוטה שלא פורסמה</div>
+      <textarea class="draft-text note-ro" id="note-draft-text" readonly dir="rtl"></textarea>
+    </div>
+    <div class="card" id="reason-radios-card" hidden>
       <div class="card-label">סיבת דחייה</div>
       <!-- Radio rows injected by app.js (SEC-24: createElement). -->
       <div id="reason-radios"></div>
     </div>
     <div class="card">
-      <div class="card-label">הסבר חופשי (אופציונלי)</div>
-      <textarea id="reason-text-input" dir="rtl" rows="3" placeholder="הסבר קצר…"></textarea>
+      <div class="card-label" id="reason-text-label">הסבר חופשי (אופציונלי)</div>
+      <textarea id="reason-text-input" dir="rtl" rows="3" maxlength="1000" placeholder="הסבר קצר…"></textarea>
     </div>
+    <div id="reason-hint" class="hint" hidden></div>
     <button id="reason-submit-btn" class="primary-btn">דחה ושמור סיבה</button>
   </div>
 
@@ -340,6 +366,9 @@
     <button id="edit-submit-btn" class="primary-btn">📤 שלח</button>
   </div>
 
+  <!-- D29: the alert number is the last line of the sheet (not on the card). -->
+  <div id="alert-id" class="alert-id" hidden></div>
+
   <noscript>
     <div class="err-box">
       JavaScript נדרש לפעולת המיני־אפ.<br>
@@ -352,6 +381,6 @@
 <!-- ?v bumped on each app.js change so a fresh index.html fetch pulls the
      new JS (defeats a stale cached bare `app.js`). Telegram's WebView still
      caches index.html itself — "Clear Cache" forces the page too. -->
-<script src="app.js?v=20261206a" defer></script>
+<script src="app.js?v=20261206s3" defer></script>
 </body>
 </html>
