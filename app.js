@@ -270,7 +270,10 @@
     const browserRow = document.getElementById('browser-row');
     const browserToggle = document.getElementById('browser-toggle');
     const cardLabel = card.querySelector('.card-label');
-    const BROWSER_KEY = 'leader_browser';
+    // Remembered per group, and apart for the weekly post (owner 2026-12-06: the
+    // row starts on only for BYD's Facebook drafts; a choice made there must not
+    // switch it on in another group or on the weekly post).
+    const BROWSER_KEY = 'leader_browser_' + tenant + (weekly ? '_weekly' : '');
     let browserOn = (mode === 'browser');  // an old `_browser` link opens with it on
     let isDemo = false;
     const DEMO_MARK = '🧪 (הדגמה)';
@@ -283,8 +286,8 @@
 
     // The row under the button (MA-12): iPhone only (the link mark is an iOS
     // thing), for an FB link, never for the demonstration. Remembered per
-    // person, not for an old `_browser` link. Everywhere else the customer's
-    // `browser_button` default decides. The default is applied FIRST, so a send
+    // person and group (BROWSER_KEY), not for an old `_browser` link. Until the
+    // person changes it, the server's `browser_button` default decides. The default is applied FIRST, so a send
     // tapped before the stored choice has loaded uses it, not `false`.
     function setupBrowserRow(body) {
       const plat = String(tg.platform || '');
