@@ -783,8 +783,9 @@
     // only a FALLBACK for an older cached page / a backend that didn't
     // send options.
     let OPTIONS = [
-      { value: 'wrong_match',     label: '🤔 הבקשה פורשה לא נכון' },
+      { value: 'not_a_request',   label: '🙅 לא ביקשו המלצה' },
       { value: 'wrong_product',   label: '📦 המוצר לא מתאים' },
+      { value: 'not_appropriate', label: '🚫 לא נכון להמליץ כאן' },
       { value: '',                label: '❓ אחר' },
     ];
     let selected = '';  // default אחר
