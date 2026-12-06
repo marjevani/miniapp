@@ -281,17 +281,19 @@
     const WEEKLY_NOTICE = 'אחרי ההעתקה הקבוצה נפתחת בפייסבוק. שם יוצרים פוסט חדש, מדביקים ומפרסמים.';
     const WEEKLY_HANDLED = 'ייתכן שכבר פורסם.';
 
-    // The row under the button (MA-12): shown for an FB link on any client but
-    // Android (the link mark works on iOS; harmless elsewhere), never for the
-    // demonstration. Remembered per person, not for an old `_browser` link.
+    // The row under the button (MA-12): iPhone only (the link mark is an iOS
+    // thing), for an FB link, never for the demonstration. Remembered per
+    // person, not for an old `_browser` link. Everywhere else the customer's
+    // `browser_button` default decides. The default is applied FIRST, so a send
+    // tapped before the stored choice has loaded uses it, not `false`.
     function setupBrowserRow(body) {
       const plat = String(tg.platform || '');
-      if (isDemo || !isFbUrl(fbUrl) || plat.indexOf('android') === 0) return Promise.resolve();
+      if (mode !== 'browser') browserOn = (body.browser_button === true);
+      if (isDemo || !isFbUrl(fbUrl) || plat !== 'ios') return Promise.resolve();
       return prefP.then(function (v) {
         if (mode !== 'browser') {
           if (v === '1') browserOn = true;
           else if (v === '0') browserOn = false;
-          else browserOn = (body.browser_button === true);
         }
         browserToggle.checked = browserOn;
         browserRow.hidden = false;
@@ -585,7 +587,17 @@
       // an await); only when the copy worked — otherwise the operator pastes
       // manually from the textarea.
       if (copied && isDemo) {
-        // Demonstration: copies, opens nothing, records nothing, never closes.
+        // Demonstration: copies, opens nothing, never closes. The record POST
+        // is still sent ONCE (no retry, answer ignored): the backend stores
+        // nothing for id 0 but folds the demonstration card in Telegram.
+        try {
+          fetch(apiUrl + '/api/manual_send', {
+            method: 'POST',
+            headers: { 'Content-Type': 'text/plain' },
+            body: JSON.stringify(authBody(changed ? { edited_text: ta.value.trim() } : undefined)),
+            keepalive: true,
+          }).catch(function (e) { console.warn('demo manual_send POST failed:', e); });
+        } catch (e) { console.warn('demo manual_send threw:', e); }
         copying = false;
         btn.disabled = false;
         btn.textContent = SEND_LABEL;
@@ -719,6 +731,8 @@
     // `❌ דחה - שגוי` key) today's category form stays.
     let noteForm = false;
     let storedCode = '';
+    const isDemoNote = (approvalId === '0');
+    const DEMO_NOTE_NOTICE = 'זו הדגמה, ולכן שום דבר לא נשמר. בהתראה אמיתית זה מגיע לצוות Leader.';
 
     // 2026-06-06 (simple static approach): everything is in normal flow.
     // When the keyboard opens, scroll the page up by the keyboard height
@@ -836,7 +850,8 @@
         fill(draftCard, 'note-draft-text', body.draft);
         textLabel.textContent = 'מה לא התאים';
         textEl.placeholder = 'כמה מילים על מה שלא התאים';
-        noteHint.textContent = 'כל הקבוצה רואה את ההערה, והיא מגיעה לצוות Leader.';
+        noteHint.textContent = (isDemoNote || body.demo === true) ? DEMO_NOTE_NOTICE
+          : 'כל הקבוצה רואה את ההערה, והיא מגיעה לצוות Leader.';
         noteHint.hidden = false;
         submitBtn.textContent = 'שמירה';
       } else {
@@ -866,15 +881,19 @@
       fetch(apiUrl + '/api/reject_reason', {
         method: 'POST',
         headers: { 'Content-Type': 'text/plain' },
-        body: JSON.stringify(authBody({ reason_code: noteForm ? storedCode : selected, reason_text: textEl.value || '' })),
+        body: JSON.stringify(authBody(noteForm
+          // the note form sends the text only: the server keeps whatever code the row has now
+          ? { note_only: true, reason_text: textEl.value || '' }
+          : { reason_code: selected, reason_text: textEl.value || '' })),
       })
       .then(function (r) { return r.json().then(function (j) { return { status: r.status, body: j }; }); })
       .then(function (x) {
         const body = x.body || {};
         if (x.status === 200 && body.ok) {
-          submitBtn.textContent = noteForm ? '✓ נשמר' : '✓ נדחה ונשמר';
+          submitBtn.textContent = (isDemoNote || body.demo === true) ? DEMO_NOTE_NOTICE
+            : (noteForm ? '✓ נשמר' : '✓ נדחה ונשמר');
           submitBtn.style.background = '#28a745';
-          setTimeout(function () { tg.close(); }, 250);
+          setTimeout(function () { tg.close(); }, (isDemoNote || body.demo === true) ? 4000 : 250);  // the demonstration sentence needs time to be read
         } else {
           submitBtn.textContent = '⚠ ' + reasonText(body.reason || ('http_' + x.status));
           submitBtn.style.background = '#dc3545';
