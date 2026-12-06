@@ -264,9 +264,14 @@
     const resetBtn = document.getElementById('draft-reset');
     const weekly = isWeeklyId();
     // W13: the weekly post opens the group, not a post.
-    const SEND_LABEL = weekly ? 'העתקה ומעבר לקבוצה' : btn.textContent;
+    // Stage 5A (D31): a WhatsApp card's page has the group's words too.
+    const GROUP_LABEL = 'העתקה ומעבר לקבוצה';
+    let SEND_LABEL = weekly ? GROUP_LABEL : btn.textContent;
     btn.textContent = SEND_LABEL;
-    const EDITED_LABEL = SEND_LABEL;  // the button keeps its words while editing
+    let EDITED_LABEL = SEND_LABEL;  // the button keeps its words while editing
+    let waSource = false;           // set from draft_view `source: "whatsapp"`
+    let waOpenUrl = null;           // where a WhatsApp send goes after the copy
+    const WA_COPIED = 'התגובה הועתקה. עכשיו עונים בקבוצת הוואטסאפ.';  // W11
     const browserRow = document.getElementById('browser-row');
     const browserToggle = document.getElementById('browser-toggle');
     const cardLabel = card.querySelector('.card-label');
@@ -513,6 +518,15 @@
       ta.value = body.draft || '';
       if (isDemo && ta.value.indexOf(DEMO_MARK) !== 0) ta.value = DEMO_MARK + ' ' + ta.value;  // S03/W19
       fbUrl = body.fb_url || '';
+      if (body.source === 'whatsapp') {
+        // Stage 5A: same copy screen, no browser row; after the copy the group
+        // screen (open_url, possibly null) opens instead of a post.
+        waSource = true;
+        waOpenUrl = body.open_url || null;
+        fbUrl = '';
+        SEND_LABEL = GROUP_LABEL; EDITED_LABEL = GROUP_LABEL;
+        btn.textContent = SEND_LABEL;
+      }
       // Multi-operator lock (v18, 2026-07-03): another operator opened this
       // draft first and owns it. Don't reveal a copyable draft or a send
       // button — that's how a duplicate FB comment would happen.
@@ -609,7 +623,8 @@
         return;
       }
       if (copied) {
-        tg.openLink(withBrowserChoice(fbUrl, browserOn), { try_instant_view: false });
+        // WhatsApp: the group opens AFTER the record (below), not here.
+        if (!waSource) tg.openLink(withBrowserChoice(fbUrl, browserOn), { try_instant_view: false });
         btn.textContent = '⏳ שולח…';
       } else {
         btn.textContent = '⚠ ההעתקה לא הצליחה. אפשר לסמן את הטקסט ולהעתיק ידנית';
@@ -628,7 +643,23 @@
         if (settled) return;
         settled = true;
         stopHeartbeat();
-        if (copied) {
+        if (copied && waSource) {
+          // W11: say it, then open the group's `📲 עבור לקבוצה` screen (a
+          // t.me link inside Telegram, any other link in the browser), then close.
+          showRecording(WA_COPIED);
+          setTimeout(function () {
+            try {
+              if (waOpenUrl) {
+                if (/^https:\/\/t\.me\//.test(waOpenUrl) && typeof tg.openTelegramLink === 'function') {
+                  tg.openTelegramLink(waOpenUrl);
+                } else {
+                  tg.openLink(waOpenUrl, { try_instant_view: false });
+                }
+              }
+            } catch (e) { console.warn('open group failed:', e); }
+            setTimeout(function () { tg.close(); }, 100);
+          }, 1200);
+        } else if (copied) {
           if (editable) { clearLocal(); setClosingGuard(false); }
           setTimeout(function () { tg.close(); }, 100);
         }
@@ -642,9 +673,9 @@
         if (settled) return;
         settled = true;
         const msg = (reason === 'locked_by_other' || reason === 'edit_in_progress')
-          ? '🔒 מפעיל אחר כבר מטפל בטיוטה — אל תדביקו בפייסבוק'
+          ? '🔒 מפעיל אחר כבר מטפל בטיוטה — אל תדביקו ' + (waSource ? 'בקבוצה' : 'בפייסבוק')
           : reason === 'already_decided'
-            ? '⚠ הטיוטה כבר טופלה — אל תדביקו בפייסבוק'
+            ? '⚠ הטיוטה כבר טופלה — אל תדביקו ' + (waSource ? 'בקבוצה' : 'בפייסבוק')
             : '⚠ השליחה לא נרשמה: ' + reasonText(reason);
         lockSheet(msg);
       }
