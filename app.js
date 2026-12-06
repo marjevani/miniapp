@@ -61,7 +61,7 @@
   // ── SDK guard ──────────────────────────────────────────────────────
   const tg = window.Telegram && window.Telegram.WebApp;
   if (!tg) {
-    showError('דף זה נועד להיפתח דרך טלגרם.\nחזור להתראה ולחץ על הכפתור.');
+    showError('דף זה נועד להיפתח דרך טלגרם.\nאפשר לחזור להתראה וללחוץ על הכפתור.');
     return;
   }
 
@@ -80,7 +80,7 @@
     if (qs.get('mode2')) mode = qs.get('mode2');  // legacy/test override
   }
   if (!tenant || !approvalId) {
-    showError('קישור לא תקין — חסרים פרטי טיוטה.\nחזור להתראה ופתח מחדש.');
+    showError('בקישור חסרים פרטי ההתראה.\nאפשר לחזור להתראה ולפתוח אותה מחדש.');
     return;
   }
 
@@ -609,7 +609,7 @@
         tg.openLink(withBrowserChoice(fbUrl, browserOn), { try_instant_view: false });
         btn.textContent = '⏳ שולח…';
       } else {
-        btn.textContent = '⚠ ההעתקה האוטומטית נכשלה — בחר טקסט והדבק ידנית';
+        btn.textContent = '⚠ ההעתקה לא הצליחה. אפשר לסמן את הטקסט ולהעתיק ידנית';
         btn.style.background = '#dc3545';
         btn.disabled = false;
         if (editable) ta.readOnly = false;  // the box stays editable
@@ -902,7 +902,7 @@
       })
       .catch(function (e) {
         console.warn('reject_reason submit failed:', e);
-        submitBtn.textContent = '⚠ שגיאת רשת — נסה שוב';
+        submitBtn.textContent = '⚠ אין כרגע חיבור ל-Leader. אפשר לנסות שוב';
         submitBtn.style.background = '#dc3545';
         submitBtn.disabled = false;
       });
@@ -1036,7 +1036,7 @@
       })
       .catch(function (e) {
         console.warn('edit_send failed:', e);
-        submitBtn.textContent = '⚠ שגיאת רשת — נסה שוב';
+        submitBtn.textContent = '⚠ אין כרגע חיבור ל-Leader. אפשר לנסות שוב';
         submitBtn.style.background = '#dc3545';
         submitBtn.disabled = false;
       });
