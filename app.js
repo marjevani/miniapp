@@ -286,6 +286,9 @@
     const DEMO_MARK = '🧪 (הדגמה)';
     const DEMO_NOTICE = 'זו הדגמה. הכפתור מעתיק את התגובה, והפוסט לא נפתח.';
     const demoDone = 'זו הדגמה: התגובה מוכנה להדבקה, והפוסט לא נפתח. בהתראה אמיתית הוא נפתח בפייסבוק, ושם מדביקים ומפרסמים.';
+    // Stage 5: the WhatsApp practice card's own sentences (nothing opens either).
+    const DEMO_NOTICE_WA = 'זו הדגמה. הכפתור מעתיק את התגובה, והקבוצה לא נפתחת.';
+    const demoDoneWa = 'זו הדגמה: התגובה מוכנה להדבקה, והקבוצה לא נפתחת. בהתראה אמיתית נפתחת קבוצת הוואטסאפ, ושם מדביקים ושולחים.';
     const prefP = (mode === 'browser') ? Promise.resolve(null) : prefGet(BROWSER_KEY);
     if (weekly && cardLabel) cardLabel.textContent = 'הפוסט השבועי';
     const WEEKLY_NOTICE = 'אחרי ההעתקה הקבוצה נפתחת בפייסבוק. שם יוצרים פוסט חדש, מדביקים ומפרסמים.';
@@ -565,7 +568,7 @@
       }
       // Sentences under the box: the demonstration's (W19) and the weekly
       // post's (W13) own; the editable hint keeps its line otherwise.
-      if (isDemo) { hint.hidden = false; hint.className = 'hint'; hint.textContent = DEMO_NOTICE; }
+      if (isDemo) { hint.hidden = false; hint.className = 'hint'; hint.textContent = waSource ? DEMO_NOTICE_WA : DEMO_NOTICE; }
       else if (weekly) { hint.hidden = false; hint.className = 'hint'; hint.textContent = WEEKLY_NOTICE; }
       return setupBrowserRow(body);
     })
@@ -621,7 +624,7 @@
         copying = false;
         btn.disabled = false;
         btn.textContent = SEND_LABEL;
-        hint.hidden = false; hint.className = 'hint'; hint.textContent = demoDone;
+        hint.hidden = false; hint.className = 'hint'; hint.textContent = waSource ? demoDoneWa : demoDone;
         if (editable) ta.readOnly = false;
         return;
       }
