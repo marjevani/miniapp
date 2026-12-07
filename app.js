@@ -1027,6 +1027,9 @@
       }
       textEl.value = body.edited_text || body.draft || '';
       editIsWa = body.source === 'whatsapp';
+      // Owner 2026-12-07: on a WhatsApp draft the button says where it sends
+      // (the card's key is `✏️ עריכה ושליחה בוואטסאפ`; 📤 means by hand).
+      if (editIsWa) submitBtn.textContent = '✅ שליחה בוואטסאפ';
       // Multi-operator lock (v18, 2026-07-03): another operator owns this
       // draft — don't let this one edit it in parallel.
       if (body.locked_by_other) {
