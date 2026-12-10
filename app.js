@@ -277,9 +277,10 @@
     const browserRow = document.getElementById('browser-row');
     const browserToggle = document.getElementById('browser-toggle');
     const cardLabel = card.querySelector('.card-label');
-    // Remembered per group, and apart for the weekly post (owner 2026-12-06: the
-    // row starts on only for BYD's Facebook drafts; a choice made there must not
-    // switch it on in another group or on the weekly post).
+    // Remembered per group, and apart for the weekly post (owner 2026-12-06): a
+    // choice made on a draft must not switch it on in another group or on the
+    // weekly post. The server's `browser_button` is the default: on for BYD's
+    // drafts and, since 2026-12-10, for BYD's weekly post too.
     const BROWSER_KEY = 'leader_browser_' + tenant + (weekly ? '_weekly' : '');
     let browserOn = (mode === 'browser');  // an old `_browser` link opens with it on
     let isDemo = false;
