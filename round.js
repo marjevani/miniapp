@@ -325,7 +325,8 @@
     if (sending) return;
     var t = tally();
     if (t.u > 0) {
-      var q = t.u + ' פריטים לא סומנו ויחזרו בסבב הבא. לשלוח?';
+      var q = t.u === 1 ? 'פריט אחד לא סומן ויחזור בסבב הבא. לשלוח?'
+        : t.u + ' פריטים לא סומנו ויחזרו בסבב הבא. לשלוח?';
       try { tg.showConfirm(q, function (ok) { if (ok) doSend(); }); }
       catch (e) { if (window.confirm(q)) doSend(); }
     } else doSend();
