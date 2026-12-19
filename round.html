@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<!--
+  Leader — improvement-round approval page (Telegram Mini App).
+  Zero secrets, zero per-round data: everything is fetched from the backend
+  (/api/round_view, /api/round_answer) after Telegram-signed initData.
+  JS lives in round.js (no inline script, CSP unchanged from index.html).
+-->
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<link rel="preconnect" href="https://maors-mac-mini.tail8c31b6.ts.net" crossorigin>
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<meta name="referrer" content="no-referrer">
+<meta http-equiv="Content-Security-Policy"
+  content="default-src 'self';
+           script-src 'self' https://telegram.org;
+           style-src 'self' 'unsafe-inline';
+           connect-src https://maors-mac-mini.tail8c31b6.ts.net;
+           img-src 'self';
+           base-uri 'none';
+           form-action 'none';
+           object-src 'none';">
+<meta name="miniapp-api-url" content="https://maors-mac-mini.tail8c31b6.ts.net">
+<title>סבב שיפור</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root {
+    color-scheme: light dark;
+    --fg: var(--tg-theme-text-color, #000);
+    --fg-muted: var(--tg-theme-hint-color, #5f6368);
+    --bg: var(--tg-theme-bg-color, #fff);
+    --bg-sec: var(--tg-theme-secondary-bg-color, #f4f4f5);
+    --accent: var(--tg-theme-button-color, #1e88e5);
+    --accent-fg: var(--tg-theme-button-text-color, #fff);
+    --link: var(--tg-theme-link-color, #1565c0);
+    --border: var(--tg-theme-section-separator-color, #d9d9de);
+    --amber: #8a5a00;
+    --amber-bg: rgba(245, 166, 35, 0.18);
+    --amber-btn: #b26a00;
+    --blue-btn: #1565c0;
+    --err: #b3261e;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root { --amber: #ffc861; --amber-btn: #c77c00; --blue-btn: #1976d2; --err: #ff8a80; }
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0; padding: 0; background: var(--bg); color: var(--fg);
+    font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    font-size: 15px; line-height: 1.5; -webkit-font-smoothing: antialiased;
+  }
+  .wrap { max-width: 640px; margin: 0 auto; padding: 14px 14px 140px; }
+  .wrap.ro { padding-bottom: 28px; }
+  h1 { font-size: 20px; margin: 0 0 2px; }
+  .sub { color: var(--fg-muted); font-size: 14px; margin: 0 0 8px; }
+  .warnline { background: var(--amber-bg); color: var(--amber); border-radius: 10px;
+    padding: 8px 12px; font-size: 14px; margin: 0 0 12px; }
+  .msg { padding: 40px 16px; text-align: center; font-size: 16px; }
+  .msg.err { color: var(--err); }
+  .banner { background: var(--amber-bg); color: var(--amber); border-radius: 10px;
+    padding: 10px 12px; margin: 0 0 12px; font-size: 14px; }
+  .banner.err { background: rgba(179,38,30,.14); color: var(--err); }
+  h2 { font-size: 16px; margin: 20px 0 8px; }
+  h2.warn { color: var(--amber); }
+  .card { background: var(--bg-sec); border: 1px solid var(--border); border-radius: 12px;
+    padding: 12px 14px; margin-bottom: 10px; }
+  .card-top { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+  .chip { display: inline-block; font-size: 13px; font-weight: 600; padding: 2px 10px;
+    border-radius: 999px; background: var(--border); color: var(--fg); }
+  .chip.warn { background: var(--amber-bg); color: var(--amber); }
+  .chip.ok { background: rgba(46,125,50,.2); color: #2e7d32; }
+  .chip.no { background: var(--amber-bg); color: var(--amber); }
+  @media (prefers-color-scheme: dark) { .chip.ok { color: #81c784; } }
+  .title { font-weight: 600; font-size: 15px; word-break: break-word; }
+  .csub { color: var(--fg-muted); font-size: 14px; word-break: break-word; }
+  .toggle { background: none; border: none; color: var(--link); font: inherit; font-size: 14px;
+    font-weight: 600; min-height: 44px; padding: 0 4px; cursor: pointer; margin-inline-start: auto; }
+  .detail { border-top: 1px solid var(--border); margin-top: 6px; padding-top: 8px; }
+  .row { margin: 0 0 8px; font-size: 14px; }
+  .row .k { color: var(--fg-muted); font-weight: 600; display: block; }
+  .row .v { word-break: break-word; overflow-wrap: anywhere; }
+  .row .v.pre { white-space: pre-wrap; }
+  a.lnk { color: var(--link); text-decoration: underline; word-break: break-all; }
+  label.cl { display: block; font-size: 14px; color: var(--fg-muted); margin: 8px 0 4px; font-weight: 600; }
+  textarea { width: 100%; font: inherit; font-size: 15px; color: var(--fg); background: var(--bg);
+    border: 1px solid var(--border); border-radius: 10px; padding: 10px; min-height: 64px;
+    resize: vertical; direction: rtl; }
+  textarea.big { min-height: 150px; }
+  .rocomment { white-space: pre-wrap; font-size: 14px; margin-top: 6px; word-break: break-word; }
+  .acts { display: flex; gap: 8px; margin-top: 8px; }
+  .acts button { flex: 1; min-height: 46px; font: inherit; font-size: 15px; font-weight: 700;
+    border-radius: 10px; border: 2px solid; cursor: pointer; background: transparent; }
+  .acts .ap { border-color: var(--blue-btn); color: var(--blue-btn); }
+  .acts .dr { border-color: var(--amber-btn); color: var(--amber-btn); }
+  .acts .ap[aria-pressed="true"] { background: var(--blue-btn); color: #fff; }
+  .acts .dr[aria-pressed="true"] { background: var(--amber-btn); color: #fff; }
+  .infoblk { background: var(--bg-sec); border-radius: 10px; padding: 10px 12px; margin-top: 16px;
+    font-size: 14px; color: var(--fg-muted); }
+  .infoblk b { color: var(--fg); display: block; margin-bottom: 2px; }
+  .infoblk div { padding: 1px 0; }
+  .ann .hint { color: var(--fg-muted); font-size: 14px; margin: 0 0 6px; }
+  .bar { position: fixed; left: 0; right: 0;
+    bottom: calc(var(--tg-bottom-offset, 0px));
+    background: var(--bg); border-top: 1px solid var(--border);
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom, 0px)); z-index: 10; }
+  .bar-in { max-width: 640px; margin: 0 auto; display: flex; align-items: center; gap: 10px; }
+  .counts { flex: 1; font-size: 14px; }
+  .send { min-height: 48px; min-width: 110px; padding: 0 22px; font: inherit; font-size: 16px;
+    font-weight: 700; border: none; border-radius: 12px; background: var(--accent);
+    color: var(--accent-fg); cursor: pointer; }
+  .send:disabled { opacity: .5; cursor: default; }
+  .retry { min-height: 46px; padding: 0 22px; font: inherit; font-size: 15px; font-weight: 700;
+    border: none; border-radius: 10px; background: var(--accent); color: var(--accent-fg);
+    margin-top: 12px; cursor: pointer; }
+  .done { padding: 48px 16px; text-align: center; font-size: 18px; font-weight: 700; }
+  .done div { font-size: 15px; font-weight: 400; margin-top: 6px; }
+</style>
+</head>
+<body>
+<div id="root"><div class="msg">טוען…</div></div>
+<script src="round.js?v=20261219a"></script>
+</body>
+</html>
