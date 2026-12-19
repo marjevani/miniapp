@@ -33,6 +33,14 @@
   if (!apiUrl) { oneLine('תצורה חסרה. פנו למפתח.', 'err'); return; }
 
   try { tg.ready(); tg.expand(); } catch (e) {}
+  // The page's own colours (amber, buttons) follow Telegram's theme, not the system one.
+  function syncScheme() {
+    var dark = tg && tg.colorScheme ? tg.colorScheme === 'dark'
+      : !!(window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.setAttribute('data-scheme', dark ? 'dark' : 'light');
+  }
+  syncScheme();
+  try { tg.onEvent('themeChanged', syncScheme); } catch (e) {}
   function syncBottomOffset() {
     var layoutVH = document.documentElement.clientHeight || window.innerHeight || 0;
     var tgVH = tg.viewportStableHeight || tg.viewportHeight || layoutVH;

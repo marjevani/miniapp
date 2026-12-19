@@ -40,9 +40,9 @@
     --blue-btn: #1565c0;
     --err: #b3261e;
   }
-  @media (prefers-color-scheme: dark) {
-    :root { --amber: #ffc861; --amber-btn: #c77c00; --blue-btn: #1976d2; --err: #ff8a80; }
-  }
+  /* Dark follows TELEGRAM's theme (round.js sets data-scheme from tg.colorScheme),
+     not the phone's system setting: the two can differ. */
+  :root[data-scheme="dark"] { --amber: #ffc861; --amber-btn: #c77c00; --blue-btn: #1976d2; --err: #ff8a80; }
   * { box-sizing: border-box; }
   html, body {
     margin: 0; padding: 0; background: var(--bg); color: var(--fg);
@@ -70,7 +70,7 @@
   .chip.warn { background: var(--amber-bg); color: var(--amber); }
   .chip.ok { background: rgba(46,125,50,.2); color: #2e7d32; }
   .chip.no { background: var(--amber-bg); color: var(--amber); }
-  @media (prefers-color-scheme: dark) { .chip.ok { color: #81c784; } }
+  :root[data-scheme="dark"] .chip.ok { color: #81c784; }
   .title { font-weight: 600; font-size: 15px; word-break: break-word; }
   .csub { color: var(--fg-muted); font-size: 14px; word-break: break-word; }
   .toggle { background: none; border: none; color: var(--link); font: inherit; font-size: 14px;
@@ -118,6 +118,6 @@
 </head>
 <body>
 <div id="root"><div class="msg">טוען…</div></div>
-<script src="round.js?v=20261219a"></script>
+<script src="round.js?v=20261219b"></script>
 </body>
 </html>
