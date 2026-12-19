@@ -49,7 +49,7 @@
   syncBottomOffset();
   try { tg.onEvent('viewportChanged', syncBottomOffset); } catch (e) {}
 
-  var STORE_KEY = 'leader_round_' + tenant + '_' + round;
+  var STORE_KEY = 'leader_round_' + tenant + '_' + round + (demo ? '_demo' : '');
   var data = null;          // last view payload
   var marks = {};           // id -> 'approve'|'drop'|null
   var comments = {};        // id -> string
@@ -93,13 +93,14 @@
       too_long: 'אחת ההערות או ההודעה ארוכה מדי. קצרו ונסו שוב.',
       bad_announcement: 'ההודעה לקבוצה אינה תקינה. תקנו ונסו שוב.',
       no_such_tenant: 'הקבוצה לא נמצאה.',
-      no_such_round: 'הסבב לא נמצא.'
+      no_such_round: 'הסבב לא נמצא.',
+      internal: 'תקלה בשרת. נסו שוב בעוד דקה.'
     };
     return map[code] || 'הבקשה נדחתה (' + String(code || 'שגיאה').slice(0, 40) + ').';
   }
   // Error text for the codes shared by view and answer; null when not shared.
   function commonError(res) {
-    var code = res.body && res.body.error;
+    var code = res.body && res.body.reason;
     if (res.status === 401 && code === 'not_operator') return 'רק בעל המערכת יכול לאשר סבב';
     if (res.status === 400 && (code === 'stale_init_data' || code === 'invalid_init_data'))
       return 'פתחו שוב מההודעה בצ׳אט. הבחירות שלך נשמרו.';
@@ -111,14 +112,18 @@
     oneLine('טוען…');
     post('/api/round_view', {}).then(function (res) {
       if (res.status === 200 && res.body && res.body.ok) { data = res.body; init(); return; }
+      if (isInternal(res)) { networkFailure(load, reasonText('internal')); return; }
       var msg = commonError(res);
-      if (!msg) msg = res.status === 404 ? reasonText(res.body.error === 'no_such_tenant' ? 'no_such_tenant' : 'no_such_round')
-                                         : reasonText(res.body.error);
+      if (!msg) msg = res.status === 404 ? reasonText(res.body.reason === 'no_such_tenant' ? 'no_such_tenant' : 'no_such_round')
+                                         : reasonText(res.body.reason);
       oneLine(msg, 'err');
     }, function () { networkFailure(load); });
   }
-  function networkFailure(retryFn) {
-    var box = el('div', 'msg err', 'אין חיבור כרגע.');
+  function isInternal(res) {
+    return res.status === 500 || (res.body && res.body.reason === 'internal');
+  }
+  function networkFailure(retryFn, text) {
+    var box = el('div', 'msg err', text || 'אין חיבור כרגע.');
     var b = el('button', 'retry', 'ניסיון חוזר');
     b.type = 'button';
     b.addEventListener('click', retryFn);
@@ -136,6 +141,7 @@
   function init() {
     var answerable = !!(data.round && data.round.answerable);
     marks = {}; comments = {}; announcement = data.announcement || '';
+    if (!answerable) clearSaved();
     var saved = answerable ? loadSaved() : null;
     allItems().forEach(function (it) {
       marks[it.id] = it.default === 'approve' || it.default === 'drop' ? it.default : null;
@@ -170,7 +176,7 @@
     wrap.appendChild(el('h1', '', (r.demo ? 'סבב הדגמה · ' : 'סבב שיפור · ') + (r.name || '')));
     var subText;
     if (answerable) subText = (r.date || '') + ' · בתוקף עד ' + (r.expires || '');
-    else subText = (r.date || '') + ' · ' + (r.status === 'awaiting_approval' ? 'פג תוקף' : 'נענה');
+    else subText = (r.date || '') + ' · ' + (r.status === 'expired' || r.status === 'awaiting_approval' ? 'פג תוקף' : 'נענה');
     wrap.appendChild(el('p', 'sub', subText));
     if (data.affiliate_warning) wrap.appendChild(el('div', 'warnline', data.affiliate_warning));
     bannerHolder = el('div');
@@ -240,7 +246,7 @@
     (it.rows || []).forEach(function (row) {
       var rw = el('div', 'row');
       rw.appendChild(el('span', 'k', row.k));
-      if (row.href) {
+      if (typeof row.href === 'string' && /^https:\/\//.test(row.href)) {
         var a = el('a', 'lnk', row.v);
         a.href = row.href;
         a.addEventListener('click', function (ev) {
@@ -336,13 +342,13 @@
     });
     post('/api/round_answer', { answers: answers, announcement: announcement })
       .then(function (res) {
-        var code = res.body && res.body.error;
+        var code = res.body && res.body.reason;
         if (res.status === 200 && res.body && res.body.ok) { success(res.body, t0()); return; }
         sending = false;
         sendBtn.disabled = false; sendBtn.textContent = 'שליחה';
         if (res.status === 409) { reloadReadOnly(); return; }
         if (res.status === 410) { expiredNow(); return; }
-        setBanner(commonError(res) || reasonText(code), true);
+        setBanner(isInternal(res) ? reasonText('internal') : (commonError(res) || reasonText(code)), true);
         window.scrollTo(0, 0);
       }, function () {
         sending = false;
@@ -370,7 +376,8 @@
         data = res.body;
         clearSaved();
         render(false, 'הסבב כבר נענה. אפשר רק לצפות.', false);
-      } else oneLine(commonError(res) || reasonText(res.body.error), 'err');
+      } else if (isInternal(res)) networkFailure(reloadReadOnly, reasonText('internal'));
+      else oneLine(commonError(res) || reasonText(res.body.reason), 'err');
     }, function () { networkFailure(reloadReadOnly); });
   }
   function expiredNow() {
