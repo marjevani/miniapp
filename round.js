@@ -81,8 +81,9 @@
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(b)
     }).then(function (r) {
-      return r.json().catch(function () { return {}; }).then(function (j) {
-        return { status: r.status, body: j || {} };
+      var bad = false;
+      return r.json().catch(function () { bad = true; return {}; }).then(function (j) {
+        return { status: r.status, body: j || {}, badJson: bad };
       });
     });
   }
@@ -102,6 +103,8 @@
   function commonError(res) {
     var code = res.body && res.body.reason;
     if (res.status === 401 && code === 'not_operator') return 'רק בעל המערכת יכול לאשר סבב';
+    if (res.status === 400 && (code === 'invalid_body' || code === 'invalid_tenant'))
+      return 'הקישור אינו תקין. פתחו שוב מההודעה בצ׳אט.';
     if (res.status === 400 && (code === 'stale_init_data' || code === 'invalid_init_data'))
       return 'פתחו שוב מההודעה בצ׳אט. הבחירות שלך נשמרו.';
     return null;
@@ -120,7 +123,7 @@
     }, function () { networkFailure(load); });
   }
   function isInternal(res) {
-    return res.status === 500 || (res.body && res.body.reason === 'internal');
+    return res.status >= 500 || res.badJson === true || (res.body && res.body.reason === 'internal');
   }
   function networkFailure(retryFn, text) {
     var box = el('div', 'msg err', text || 'אין חיבור כרגע.');
